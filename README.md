@@ -1,9 +1,25 @@
 # Scoring with Lidarr
-*V2026.07.11-01*
+*V2026.12.08-01*
 ## A path to success using naming convention, custom formats, quality profile and delay profile
 
 *This guide is not a "Lidarr A-Z", I can only recommend you starting with **[Servarr Wiki](https://wiki.servarr.com/en/lidarr)** to gain an in-depth understanding of how it works.
 If you're already familiar with it, this guide is intended to help you get the best out of its automatic download system.*
+
+## Update notes
+ 
+**V2026.12.08-01**
+ 
+- **FLAC / Lossless**: fixed the 24bit detection. A bare number such as a track number (e.g. `24`) or a date could be mistaken for a bit depth, so a 16bit FLAC file could be scored as *Lossless* instead of *FLAC*. The 24bit pattern now requires an explicit bit depth (`24bit`, `24-bit`, `FLAC24`) or a bit depth with a real sample rate (`24-96`, `24/192`...).
+- **FLAC / Lossless**: `FLAC16` and `FLAC24` (no separator) are now recognized.
+- **Lossless**: rewritten as a single specification that reuses the same 24bit pattern, `WAV` added, and the ambiguous words (`ape`, `wv`, `wav`, `wave`) are only matched between brackets, so a song title like "Wave" doesn't trigger it anymore.
+- **WEB**: fixed the alternation, `\b` was only applied to the first and last terms (`Webster` matched).
+- **The OPUS case**: added a part for when you prefer OPUS to MP3.
+- **FAQ**: added a precision on edition tags.
+- **FAQ**: added a note on avoiding Vinyls (or other formats).
+ 
+**V2026.07.11-01**
+ 
+- Initial version.
 
 ## Preamble
 
@@ -84,7 +100,7 @@ About the Track Format:
 
 #### FLAC
 
-This one is for FLAC 16bit only, my quality goal in this guide.
+This one is for FLAC 16bit only, my quality goal in this guide. A FLAC is considered 24bit when an explicit bit depth is found (`24bit`, `24-bit`, `FLAC24`) or a 24bit depth followed by a real sample rate (`24-96`, `24/192`, `24bit 96kHz`...).
 
 <details>
 <summary>Custom Format JSON</summary>
@@ -100,7 +116,7 @@ This one is for FLAC 16bit only, my quality goal in this guide.
       "negate": false,
       "required": false,
       "fields": {
-        "value": "^(?=.*(?i:\\bFLAC\\b))(?!.*(?i:(?:\\b24(?:[- ]?bit)?\\b|\\b24[-/]\\d{2,3}\\b))).*$"
+        "value": "^(?=.*\\bFLAC(?![a-z]))(?!.*(?:(?<!\\d)24(?:[- ]?bits?|[-/](?:44(?:\\.1)?|48|88(?:\\.2)?|96|176(?:\\.4)?|192)(?:[ ]?k?hz)?)\\b|(?<=FLAC)24(?!\\d))).*$"
       }
     }
   ]
@@ -111,7 +127,7 @@ This one is for FLAC 16bit only, my quality goal in this guide.
 
 #### Lossless
 
-This one is for all other lossless files, negated by the previous non-24bit FLAC regex.
+This one is for all other lossless files (including FLAC 24bit), excluding FLAC 16bit. Ambiguous words (`ape`, `wv`, `wav`, `wave`) are only matched between brackets to avoid false positives with song titles.
 
 <details>
 <summary>Custom Format JSON</summary>
@@ -122,21 +138,12 @@ This one is for all other lossless files, negated by the previous non-24bit FLAC
   "includeCustomFormatWhenRenaming": false,
   "specifications": [
     {
-      "name": "lossless",
+      "name": "Lossless",
       "implementation": "ReleaseTitleSpecification",
       "negate": false,
-      "required": true,
+      "required": false,
       "fields": {
-        "value": "^(?:(?=.*(?i:\\b(?:lossless|alac|wavpack|wv|ape|wave)\\b))|(?=.*(?i:\\bFLAC\\b))(?=.*(?i:(?:\\b24(?:[- ]?bit)?\\b|\\b24[-/]\\d{2,3}\\b)))).*$"
-      }
-    },
-    {
-      "name": "FLAC: FLAC",
-      "implementation": "ReleaseTitleSpecification",
-      "negate": true,
-      "required": true,
-      "fields": {
-        "value": "^(?=.*(?i:\\bFLAC\\b))(?!.*(?i:(?:\\b24(?:[- ]?bit)?\\b|\\b24[-/]\\d{2,3}\\b))).*$"
+        "value": "^(?!(?=.*\\bFLAC(?![a-z]))(?!.*(?:(?<!\\d)24(?:[- ]?bits?|[-/](?:44(?:\\.1)?|48|88(?:\\.2)?|96|176(?:\\.4)?|192)(?:[ ]?k?hz)?)\\b|(?<=FLAC)24(?!\\d))))(?=.*(?:\\b(?:lossless|alac|wavpack)\\b|[\\[(](?:ape|wv|wav|wave)[\\])]|(?<!\\d)24(?:[- ]?bits?|[-/](?:44(?:\\.1)?|48|88(?:\\.2)?|96|176(?:\\.4)?|192)(?:[ ]?k?hz)?)\\b|(?<=FLAC)24(?!\\d))).*$"
       }
     }
   ]
@@ -242,7 +249,7 @@ About this one: I've added to this regex the formats used by MusicBrainz for tho
       "negate": false,
       "required": false,
       "fields": {
-        "value": "\\bWEB|Digital Media|Download Card|USB Flash Drive\\b"
+        "value": "\\b(?:WEB|Digital Media|Download Card|USB Flash Drive)\\b"
       }
     }
   ]
@@ -464,17 +471,112 @@ You can see here the rejection message.
 
 From that point on, only a Lossless release will be downloaded, and my **Delay Profile** prevents Lidarr from downloading *FLAC 24bit* **AND** *FLAC 16bit* if they are announced in this order within the period of time used.
 
+## The OPUS case
+Opus files are not fully supported in Lidarr, as it treat them as MP3 files:
+- In a search result, the announce will be seen in the MP3 range. If the release name indicates Opus 320, it will show MP3-320 in the Quality column, but it won't receive the score from the "MP3 Top" Custom Format.
+- Once grabed, it will be treated as an MP3 file, so the naming convention proposed in this guide will add an [MP3-xxx] tag to the the filename. Going back to the Opus 320 example, it will then match the "MP3 Top" Custom Format and receive its score.
+
+So you need to create 2 new Custom Formats and adjust your Quality profile scoring.
+
+### Custom formats
+
+#### OPUS
+
+Will match a release name with OPUS in it, will be negated if the MP3 Top regex is matched (as it will be in the grabbed/managed files)
+
+
+<details>
+<summary>Custom Format JSON</summary>
+
+```json
+{
+  "name": "OPUS",
+  "includeCustomFormatWhenRenaming": false,
+  "specifications": [
+    {
+      "name": "OPUS",
+      "implementation": "ReleaseTitleSpecification",
+      "negate": false,
+      "required": true,
+      "fields": {
+        "value": "(?i)\\b(?:lib)?opus\\b"
+      }
+    },
+    {
+      "name": "MP3 Top: MP3 Top",
+      "implementation": "ReleaseTitleSpecification",
+      "negate": true,
+      "required": true,
+      "fields": {
+        "value": "^(?=.*(?i:\\bMP3\\b))(?=.*(?:\\b320\\b|\\bV0(?:[- ]?VBR)?\\b)).*$"
+      }
+    }
+  ]
+}
+```
+
+</details>
+
+#### OPUS (fake MP3 Top)
+
+Will match the grabbed files containing both MP3-320/V0 tag and Opus extension
+
+<details>
+<summary>Custom Format JSON</summary>
+
+```json
+{
+  "name": "OPUS (fake MP3 Top)",
+  "includeCustomFormatWhenRenaming": false,
+  "specifications": [
+    {
+      "name": "MP3 Top: MP3 Top",
+      "implementation": "ReleaseTitleSpecification",
+      "negate": false,
+      "required": true,
+      "fields": {
+        "value": "^(?=.*(?i:\\bMP3\\b))(?=.*(?:\\b320\\b|\\bV0(?:[- ]?VBR)?\\b)).*$"
+      }
+    },
+    {
+      "name": "OPUS: OPUS",
+      "implementation": "ReleaseTitleSpecification",
+      "negate": false,
+      "required": true,
+      "fields": {
+        "value": "(?i)\\b(?:lib)?opus\\b"
+      }
+    }
+  ]
+}
+```
+
+</details>
+
+### Quality profile
+
+Now let's assign some points to these new Custom Formats in your Quality Profile. You'll also have to adjust some of the existing ones, as your quality order is now *FLAC* > *Lossless* > *OPUS* > *MP3 TOP* > *Lossy* :
+- **OPUS** : 100 points
+- **Lossless** : 150 points *(+50 points)*
+- **FLAC** : 200 points *(+50 points)*
+- **OPUS (fake MP3 Top)** : 50 points *(this will be added to the 50 points from "MP3 Top" in the grabed/managed scores, accumulating 100 points)*
+And don't forget to add 50 points to the **Upgrade Until Custom Format Score**, it should now be set at 225.
+
 ## FAQ
 
 ***Can I manage multiple editions/qualities of the same release in Lidarr?***
 
 Nope, this has to be done manually or by using multiple instances of Lidarr.
 
-***Can I force an edition to be chosen***
+***Can I force an edition to be chosen?***
 
 Nope, if you force an edition by disabling the **Automatically Switch Release** in the release **Edit** modal, it will only prevent Lidarr from importing any edition other than the one you selected, but it will still grab other editions as Lidarr can't analyze a torrent before downloading it.
 
-***I chose the WEB version of an album but Lidarr import it as a Vinyl***
+***I chose the WEB version of an album but Lidarr import it as a Vinyl!***
 
 First, check if the wanted edition is on MusicBrainz. If not, please help by adding it!
-Even when present, Lidarr can fail to identify the right edition. To help with this, I've just discovered [beets-lidarr](https://github.com/MxMarx/lidarr-beets), I still have to test it and maybe add a longer note about it in a future version of this guide.
+Even when present, Lidarr can fail to identify the right edition. To help with this, I've just discovered [beets-lidarr](https://github.com/MxMarx/lidarr-beets), I still have to test it and maybe add a longer note about it in a future version of this guide. For the time being I patiently use Picard to give the good release tags to the imported files, then make Lidarr scan and rename the files.
+
+***But what if I want to avoid any Vinyl releases?***
+
+A good way to be sure to avoid Vinyls (or any others formats, as long as they are clearly specified in the announce) would be to give a negative score to those Custom Formats in the Quality Profile. Let's say you give a -999 score to Vinyl, giving your Minimum Custom Format Score is 0, you'll never download a Vinyl format.
